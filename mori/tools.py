@@ -21,6 +21,7 @@ TOOL_RISK: dict[str, str] = {
     "switch_branch": "L1",
     "create_worktree": "L1",
     "commit_changes": "L1",
+    "update_gitignore": "L1",
     # L2 write (destructive / merge / remote)
     "delete_branch": "L2",
     "remove_worktree": "L2",
@@ -229,6 +230,28 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_gitignore",
+            "description": "[L1] 智能新建或向 .gitignore 追加忽略规则（自动去重，仅限操作 .gitignore 文件）。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "rules": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "要写入或追加的 .gitignore 规则列表，如 ['__pycache__/', '.env', 'node_modules/']。",
+                    },
+                    "path": {
+                        "type": ["string", "null"],
+                        "description": "目标目录路径，省略或 null 表示当前目录。",
+                    },
+                },
+                "required": ["rules"],
+            },
+        },
+    },
 ]
 
 
@@ -427,6 +450,36 @@ class ToolExecutor:
                     staged_only=staged_only,
                 )
             self.ui.print_tool_done(name, f"{res['hash']} · {res['branch']}", ok=True)
+            return res
+
+        if name == "update_gitignore":
+            raw_rules = args.get("rules") or []
+            rules = [str(r).strip() for r in raw_rules if str(r).strip()]
+            path = args.get("path")
+            target_dir = git_ops._resolve_target_path(self.ctx, path)
+            gi_path = target_dir / ".gitignore"
+            mode = "追加规则" if gi_path.exists() else "新建文件"
+            preview = ", ".join(rules[:8]) + (f" 等共 {len(rules)} 条" if len(rules) > 8 else "")
+
+            choice = self.ui.confirm_block(
+                level="L1",
+                title=f"更新 .gitignore（{mode}）",
+                details=[
+                    ("目标文件", str(gi_path)),
+                    ("拟写入规则", preview or "(空)"),
+                ],
+                prompt_hint="[y] 确认写入 / [n] 取消",
+            )
+            if choice.lower() != "y":
+                return {"cancelled": True, "message": "用户取消了更新 .gitignore。"}
+
+            with self.ui.tool_spinner("正在更新 .gitignore"):
+                res = git_ops.update_gitignore(self.ctx, rules=rules, path=path)
+            self.ui.print_tool_done(
+                name,
+                f"新增 {len(res['added_rules'])} 条规则（跳过重复 {res['skipped_duplicates']} 条）",
+                ok=True,
+            )
             return res
 
         return {"error": f"未知 L1 工具：{name}"}

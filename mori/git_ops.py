@@ -833,3 +833,43 @@ def sync_remote(
         "set_upstream": set_upstream,
         "output": (proc.stdout or proc.stderr).strip(),
     }
+
+
+def update_gitignore(
+    ctx: RepoContext,
+    rules: list[str],
+    path: str | Path | None = None,
+) -> dict[str, Any]:
+    """L1: Create or append deduplicated rules to .gitignore in target directory (strictly .gitignore only)."""
+    target_dir = _resolve_target_path(ctx, path)
+    gitignore_path = target_dir / ".gitignore"
+
+    cleaned_rules = [r.strip() for r in rules if isinstance(r, str) and r.strip()]
+    if not cleaned_rules:
+        raise GitError("规则列表不能为空。")
+
+    created = not gitignore_path.exists()
+    existing_lines: list[str] = []
+    if not created:
+        existing_lines = gitignore_path.read_text(encoding="utf-8", errors="replace").splitlines()
+
+    existing_set = {line.strip() for line in existing_lines if line.strip()}
+    added_rules: list[str] = []
+    for rule in cleaned_rules:
+        if rule not in existing_set:
+            existing_set.add(rule)
+            added_rules.append(rule)
+
+    if added_rules:
+        new_lines = list(existing_lines)
+        if new_lines and new_lines[-1].strip() != "":
+            new_lines.append("")
+        new_lines.extend(added_rules)
+        gitignore_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+    return {
+        "path": str(gitignore_path),
+        "created": created,
+        "added_rules": added_rules,
+        "skipped_duplicates": len(cleaned_rules) - len(added_rules),
+    }

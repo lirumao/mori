@@ -144,3 +144,35 @@ def test_remove_worktree_windows_lock_error_friendly_hint(git_repo: RepoContext)
         with pytest.raises(GitError) as exc_info:
             git_ops.remove_worktree(git_repo, "feat/win-lock")
     assert "占用" in str(exc_info.value)
+
+
+def test_update_gitignore_create_dedupe_and_cancel(git_repo: RepoContext) -> None:
+    from mori.tools import ToolExecutor
+
+    # Cancel with 'n' leaves .gitignore untouched
+    ui_no, _ = make_ui(["n"])
+    res_no = ToolExecutor(git_repo, ui_no).execute(
+        "update_gitignore", {"rules": ["__pycache__/", ".env"]}
+    )
+    assert res_no.get("cancelled") is True
+    assert not (git_repo.root_dir / ".gitignore").exists()
+
+    # Confirm with 'y' creates .gitignore
+    ui_yes, _ = make_ui(["y"])
+    res1 = ToolExecutor(git_repo, ui_yes).execute(
+        "update_gitignore", {"rules": ["__pycache__/", ".env"]}
+    )
+    assert res1["created"] is True
+    assert res1["added_rules"] == ["__pycache__/", ".env"]
+
+    # Append with overlap deduplicates cleanly
+    ui_yes2, _ = make_ui(["y"])
+    res2 = ToolExecutor(git_repo, ui_yes2).execute(
+        "update_gitignore", {"rules": [".env", "node_modules/", "*.log"]}
+    )
+    assert res2["created"] is False
+    assert res2["added_rules"] == ["node_modules/", "*.log"]
+    assert res2["skipped_duplicates"] == 1
+    content = (git_repo.root_dir / ".gitignore").read_text(encoding="utf-8")
+    assert content.count(".env") == 1
+    assert "node_modules/" in content
