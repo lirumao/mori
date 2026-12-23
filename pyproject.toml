@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mori"
+version = "0.1.0"
+description = "Lightweight Windows terminal Git & Worktree AI Agent powered by DeepSeek"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "openai>=1.0.0",
+    "rich>=13.0.0",
+    "prompt_toolkit>=3.0.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+mori = "mori.main:run"
+
+[tool.setuptools.packages.find]
+include = ["mori*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
